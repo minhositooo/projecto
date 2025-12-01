@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <title>lobos</title>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.11.0/dist/phaser.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Bubblegum+Sans&display=swap" rel="stylesheet">
+    <style type="text/css">
+        body { margin: 0; }
+    </style>
+</head>
+<body>
+
+<script type="text/javascript">
+
+class MenuScene extends Phaser.Scene {
+    constructor() { super('MenuScene'); }
+
+    preload() {
+        this.load.image('logo', 'logo.png');
+        this.load.image('playButton', 'playy.png'); 
+        this.load.image('menuBg', 'menu.jpg');
+    }
+
+    create() {
+        const bg = this.add.image(400, 300, 'menuBg')
+            .setDisplaySize(800, 600)
+            .setAlpha(0);
+
+        this.tweens.add({ targets: bg, alpha: 1, duration: 1500, ease: 'Linear' });
+
+        this.logo = this.add.image(400, 900, 'logo').setScale(1).setAlpha(1);
+
+        this.tweens.timeline({
+            targets: this.logo,
+            ease: 'Bounce.easeOut',
+            tweens: [
+                { y: 300, duration: 1000 },
+                { scale: 3.5, duration: 300 },
+                { scale: 3, duration: 200 }
+            ],
+            onComplete: () => { this.showPlayButton(); }
+        });
+    }
+
+    showPlayButton() {
+        this.playBtn = this.add.image(400, 480, 'playButton').setInteractive().setScale(0.2);
+
+        this.playBtn.on('pointerover', () => { this.playBtn.setScale(0.22); });
+        this.playBtn.on('pointerout', () => { this.playBtn.setScale(0.2); });
+
+        this.playBtn.on('pointerdown', () => { this.scene.start('GameScene'); });
+    }
+}
+
+class GameScene extends Phaser.Scene {
+    constructor() { super('GameScene'); }
+
+    preload() {
+        this.load.image('menu', 'menuBc.jpg');
+        this.load.image('ground', 'platform.png');
+        this.load.image('star', 'star.png');
+        this.load.image('bomb', 'bomb.png');
+        this.load.spritesheet('dude', 'dude.png', { frameWidth: 32, frameHeight: 32 });
+    }
+
+    create() {
+        this.add.image(400, 300, 'sky').setScale(1.5);
+
+        this.platforms = this.physics.add.staticGroup();
+        this.platforms.create(400, 568, 'ground').setScale(2).refreshBody();
+        this.platforms.create(600, 400, 'ground');
+        this.platforms.create(50, 250, 'ground');
+        this.platforms.create(750, 220, 'ground');
+
+        this.player = this.physics.add.sprite(100, 450, 'dude').setScale(2);
+        this.player.setBounce(0.2);
+        this.player.setCollideWorldBounds(true);
+
+        this.anims.create({ key: 'left', frames: this.anims.generateFrameNumbers('dude', { start: 0, end: 1 }), frameRate: 10, repeat: -1 });
+        this.anims.create({ key: 'turn', frames: [{ key: 'dude', frame: 2 }], frameRate: 20 });
+        this.anims.create({ key: 'right', frames: this.anims.generateFrameNumbers('dude', { start: 3, end: 4 }), frameRate: 10, repeat: -1 });
+
+        this.cursors = this.input.keyboard.createCursorKeys();
+
+        this.stars = this.physics.add.group({ key: 'star', repeat: 11, setXY: { x: 12, y: 0, stepX: 70 } });
+        this.stars.children.iterate(child => { child.setBounceY(Phaser.Math.FloatBetween(0.4, 0.8)); });
+
+        this.bombs = this.physics.add.group();
+
+        this.score = 0;
+        this.scoreText = this.add.text(16, 16, 'Score: 0', { fontSize: '32px', fill: '#fff' });
+
+        this.gameOver = false;
+
+        this.physics.add.collider(this.player, this.platforms);
+        this.physics.add.collider(this.stars, this.platforms);
+        this.physics.add.collider(this.bombs, this.platforms);
+
+        this.physics.add.overlap(this.player, this.stars, this.collectStar, null, this);
+        this.physics.add.collider(this.player, this.bombs, this.hitBomb, null, this);
+    }
+
+    update() {
+        if (this.gameOver) return;
+
+        if (this.cursors.left.isDown) { 
+            this.player.setVelocityX(-160); 
+            this.player.anims.play('left', true); 
+        }
+        else if (this.cursors.right.isDown) { 
+            this.player.setVelocityX(160); 
+            this.player.anims.play('right', true); 
+        }
+        else { 
+            this.player.setVelocityX(0); 
+            this.player.anims.play('turn'); 
+        }
+
+        if (this.cursors.up.isDown && this.player.body.touching.down) { 
+            this.player.setVelocityY(-330); 
+        }
+    }
+
+    collectStar(player, star) {
+        star.disableBody(true, true);
+
+        this.score += 10;
+        this.scoreText.setText('Score: ' + this.score);
+
+        if (this.stars.countActive(true) === 0) {
+            this.stars.children.iterate(child => { child.enableBody(true, child.x, 0, true, true); });
+
+            let x = (player.x < 400) ? Phaser.Math.Between(400, 800) : Phaser.Math.Between(0, 400);
+
+            let bomb = this.bombs.create(x, 16, 'bomb');
+            bomb.setBounce(1);
+            bomb.setCollideWorldBounds(true);
+            bomb.setVelocity(Phaser.Math.Between(-200, 200), 20);
+            bomb.allowGravity = false;
+        }
+    }
+
+    hitBomb(player, bomb) {
+        this.gameOver = true;
+
+        player.setTint(0xff0000);
+        player.setVelocity(0, 0);
+        player.anims.play('turn');
+
+        this.stars.children.iterate(s => { s.body.enable = false; });
+        this.bombs.children.iterate(b => { b.body.enable = false; });
+
+        // 🔥 BOTÓN RESTART ROJO
+        let restartBtn = this.add.text(400, 300, 'RESTART', {
+            font: '48px Bubblegum Sans',
+            fill: '#fff',          // Texto blanco
+            backgroundColor: '#f00', // Fondo rojo
+            padding: { x: 20, y: 10 },
+            align: 'center'
+        }).setOrigin(0.5).setInteractive();
+
+        this.tweens.add({
+            targets: restartBtn,
+            scale: { from: 0, to: 1 },
+            alpha: { from: 0, to: 1 },
+            angle: { from: -360, to: 0 },
+            ease: 'Bounce.easeOut',
+            duration: 1000
+        });
+
+        this.tweens.add({
+            targets: restartBtn,
+            scale: { from: 1, to: 1.1 },
+            duration: 600,
+            yoyo: true,
+            repeat: -1
+        });
+
+        restartBtn.on('pointerdown', () => {
+            this.scene.restart();
+        });
+    }
+}
+
+var config = {
+    type: Phaser.AUTO,
+    width: 800,
+    height: 600,
+    physics: { default: 'arcade', arcade: { gravity: { y: 300 }, debug: false } },
+    scene: [MenuScene, GameScene]
+};
+
+var game = new Phaser.Game(config);
+
+</script>
+
+</body>
+</html>
